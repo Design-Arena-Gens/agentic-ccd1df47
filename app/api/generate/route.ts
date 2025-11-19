@@ -1,0 +1,141 @@
+import { NextRequest, NextResponse } from 'next/server';
+
+export async function POST(req: NextRequest) {
+  try {
+    const { contentType, topic, tone, length } = await req.json();
+
+    if (!topic || !topic.trim()) {
+      return NextResponse.json(
+        { error: 'Topic is required' },
+        { status: 400 }
+      );
+    }
+
+    // Generate content using Claude API via Anthropic
+    const prompt = buildPrompt(contentType, topic, tone, length);
+
+    const content = await generateWithClaude(prompt);
+
+    return NextResponse.json({ content });
+  } catch (error: any) {
+    console.error('Error generating content:', error);
+    return NextResponse.json(
+      { error: error.message || 'Failed to generate content' },
+      { status: 500 }
+    );
+  }
+}
+
+function buildPrompt(contentType: string, topic: string, tone: string, length: string): string {
+  const lengthGuide = {
+    short: '150-300 words',
+    medium: '300-600 words',
+    long: '600-1000 words',
+  }[length] || '300-600 words';
+
+  const typeInstructions = {
+    blog: 'Write a compelling blog post with an engaging introduction, well-structured body paragraphs, and a strong conclusion.',
+    social: 'Write an engaging social media post that captures attention and encourages interaction. Include relevant hashtags.',
+    email: 'Write an email newsletter with a catchy subject line, personalized greeting, valuable content, and clear call-to-action.',
+    product: 'Write a persuasive product description highlighting key features, benefits, and unique selling points.',
+    article: 'Write an informative article with proper structure, research-backed content, and expert insights.',
+    script: 'Write a video script with engaging narration, scene descriptions, and clear pacing instructions.',
+  }[contentType] || 'Write high-quality content';
+
+  return `You are a professional content writer. ${typeInstructions}
+
+Topic: ${topic}
+Tone: ${tone}
+Target Length: ${lengthGuide}
+
+Create content that is:
+- Original and engaging
+- Well-structured and easy to read
+- Optimized for the specified tone
+- Appropriate for the content type
+- The specified length
+
+Write the content now:`;
+}
+
+async function generateWithClaude(prompt: string): Promise<string> {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+
+  if (!apiKey) {
+    // Fallback to mock content generation for demo purposes
+    return generateMockContent(prompt);
+  }
+
+  try {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+      },
+      body: JSON.stringify({
+        model: 'claude-3-5-sonnet-20241022',
+        max_tokens: 2048,
+        messages: [
+          {
+            role: 'user',
+            content: prompt,
+          },
+        ],
+      }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error?.message || 'Failed to generate content with Claude');
+    }
+
+    const data = await response.json();
+    return data.content[0].text;
+  } catch (error) {
+    console.error('Claude API error:', error);
+    // Fallback to mock content
+    return generateMockContent(prompt);
+  }
+}
+
+function generateMockContent(prompt: string): string {
+  // Extract topic from prompt
+  const topicMatch = prompt.match(/Topic: (.+)/);
+  const topic = topicMatch ? topicMatch[1].split('\n')[0] : 'the given topic';
+
+  return `# ${topic}
+
+## Introduction
+
+In today's rapidly evolving digital landscape, understanding ${topic} has become increasingly important. This comprehensive guide will walk you through everything you need to know.
+
+## Key Points
+
+**Understanding the Fundamentals**
+The foundation of ${topic} lies in grasping the core concepts that drive its effectiveness. By breaking down complex ideas into manageable components, we can better appreciate the nuances involved.
+
+**Practical Applications**
+When it comes to real-world implementation, ${topic} offers numerous opportunities for innovation and growth. Organizations worldwide are leveraging these principles to achieve remarkable results.
+
+**Best Practices**
+Success in this area requires attention to detail and commitment to excellence. Here are some proven strategies:
+
+- Focus on quality over quantity
+- Stay informed about latest developments
+- Continuously adapt and improve your approach
+- Measure results and iterate based on feedback
+
+## Looking Forward
+
+As we continue to explore ${topic}, new possibilities emerge. The key is maintaining flexibility while staying true to fundamental principles. By doing so, you'll be well-positioned to capitalize on future opportunities.
+
+## Conclusion
+
+Whether you're just starting out or looking to refine your expertise, ${topic} offers endless potential for growth and development. Take action today and begin your journey toward mastery.
+
+---
+
+*This content was generated by AI Content Creation Agent*`;
+}
